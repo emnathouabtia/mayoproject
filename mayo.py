@@ -1,8 +1,8 @@
-"""MAYO simplifié : clés, évaluation de P, whipping P*, signature et vérification.
+"""MAYO simplifié, étape 2 : génération de clés et évaluation de l'application quadratique P.
 
 Notations (comme dans la spec MAYO) :
     n = nombre de variables, m = nombre d'équations, o = dimension de l'espace d'huile,
-    v = n - o (variables "vinaigre"), k = nombre d'itérations (whipping).
+    v = n - o (variables "vinaigre"), k = nombre d'itérations (whipping, étape suivante).
 
 Chaque forme quadratique P_i (i = 1..m) est représentée par une matrice n x n triangulaire supérieure :
         [ P1_i  P2_i ]      P1_i : v x v (triangulaire sup.)
@@ -33,7 +33,8 @@ class Params:
 
 
 TOY = Params(n=10, m=8, o=3, k=3)      # pour valider à la main
-MAYO1 = Params(n=86, m=78, o=8, k=10)  # paramètres de la spec (niveau 1)
+MAYO1 = Params(n=66, m=64, o=8, k=9)   # spec, Table 2.1 (niveau 1)
+MAYO2 = Params(n=78, m=64, o=18, k=4)  # spec, Table 2.1 (niveau 1)
 
 
 def upper(M):
@@ -94,9 +95,9 @@ def oil_vector(O, y):
 
 
 # ----------------------------------------------------------------------------
-# Whipping (P*), signature, vérification
+# Étape 3 : whipping (P*), signature, vérification
 # ----------------------------------------------------------------------------
-SALT_BYTES = 16
+SALT_BYTES = 24  # niveau 1 (MAYO1, MAYO2)
 
 
 def companion(f, m):
@@ -109,9 +110,21 @@ def companion(f, m):
     return Z
 
 
+def f64():
+    """f64(z) = z^64 + x^3 z^3 + x z^2 + x^3 (spec, section 2.1.7.1), x = générateur de GF(16) = 2.
+    Éléments : x = 2, x^3 = 8. Retourne [f_0, ..., f_63]."""
+    f = np.zeros(64, dtype=np.uint8)
+    f[0] = 8   # x^3
+    f[2] = 2   # x
+    f[3] = 8   # x^3
+    return f
+
+
 def default_f(m):
-    """ATTENTION : polynôme f(z) = z^m + z + 1 par défaut (pour que le code tourne).
-    Pour être fidèle à la spec MAYO, remplace-le par le f(z) donné dans la spec pour tes paramètres."""
+    """f(z) de la spec pour m = 64 (MAYO1, MAYO2). Pour les petits paramètres de test (m != 64),
+    f(z) = z^m + z + 1 : suffisant pour tester la correction, pas la sécurité."""
+    if m == 64:
+        return f64()
     f = np.zeros(m, dtype=np.uint8)
     f[0] = 1
     f[1] = 1
@@ -119,11 +132,12 @@ def default_f(m):
 
 
 def emulsifiers(p: Params, f=None):
-    """E_ij = Z^l pour les couples i <= j, dans l'ordre (0,0), (0,1), ..., (k-1,k-1)."""
+    """E_ij = E^l (E = multiplication par z mod f) pour i <= j. Ordre de la spec (Alg. 8) :
+    i de 0 à k-1, puis j de k-1 à i. Donc E_(0,k-1) = I et E_(0,0) = E^(k-1)."""
     Z = companion(default_f(p.m) if f is None else f, p.m)
     E, cur = {}, np.eye(p.m, dtype=np.uint8)
     for i in range(p.k):
-        for j in range(i, p.k):
+        for j in range(p.k - 1, i - 1, -1):
             E[(i, j)] = cur
             cur = gf.mat_mul(cur, Z)
     return E
@@ -205,7 +219,12 @@ def verify(msg: bytes, sig, pk, p: Params, E=None, Ps=None):
 
 
 def sizes(p: Params):
-    """Tailles (en octets) sans compression : 2 éléments de GF(16) par octet. Utile pour bench.py."""
-    pk = p.m * (p.v * (p.v + 1) // 2 + p.v * p.o + p.o * (p.o + 1) // 2)
-    return {"pk": (pk + 1) // 2, "sk": (p.v * p.o + 1) // 2,
-            "sig": (p.k * p.n + 1) // 2 + SALT_BYTES}
+    """Tailles en octets (2 éléments de GF(16) par octet), comme dans la spec.
+    pk_compact = graine 16 o + P3 (c'est la taille annoncée par la spec : 1168 o pour MAYO1) ;
+    pk_expanded = P1 + P2 + P3 (ce que stocke ce code) ; sk_compact = graine de 24 o."""
+    half = lambda x: (x + 1) // 2
+    p1 = half(p.m * p.v * (p.v + 1) // 2)
+    p2 = half(p.m * p.v * p.o)
+    p3 = half(p.m * p.o * (p.o + 1) // 2)
+    return {"pk_compact": 16 + p3, "pk_expanded": p1 + p2 + p3, "sk_compact": SALT_BYTES,
+            "sig": half(p.k * p.n) + SALT_BYTES}

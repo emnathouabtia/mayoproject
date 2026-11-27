@@ -1,0 +1,3 @@
+scheme,impl,pk_bytes,sk_bytes,sig_bytes,keygen_ms,sign_ms,verify_ms,note
+MAYO1,notre code (Python),1168,24,321,18.995700011146255,178.72224999882746,146.31009999720845,tailles de la spec (clés compactes) ; ce code stocke pk=70752 o (expansée)
+MAYO2,notre code (Python),5488,24,180,47.503099995083176,77.73264999559615,38.39330001210328,tailles de la spec (clés compactes) ; ce code stocke pk=98592 o (expansée)

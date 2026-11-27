@@ -21,7 +21,7 @@ def test_upper_preserves_quadratic_form():
 
 def test_P_vanishes_on_oil_space():
     """La trappe : P(o) = 0 pour tout o dans l'espace d'huile."""
-    for p in (mayo.TOY, mayo.MAYO1):
+    for p in (mayo.TOY, mayo.MAYO1, mayo.MAYO2):
         O, pk, Ps = setup(p)
         for _ in range(5):
             y = gf.rand_matrix(1, p.o, rng).reshape(-1)
@@ -74,6 +74,28 @@ def test_verify_rejects_wrong_message_and_tampering():
     S2[0, 0] ^= 1
     assert not mayo.verify(b"hello", (S2, salt), pk, p)
     assert not mayo.verify(b"hello", (S, bytes(16)), pk, p)
+
+
+def test_emulsifier_order_matches_spec():
+    p = mayo.MAYO1
+    E = mayo.emulsifiers(p)
+    assert np.array_equal(E[(0, p.k - 1)], np.eye(p.m, dtype=np.uint8))
+    Z = mayo.companion(mayo.f64(), p.m)
+    assert np.array_equal(E[(0, p.k - 2)], Z)
+
+
+def test_sizes_match_spec_table():
+    s = mayo.sizes(mayo.MAYO1)
+    assert s["pk_compact"] == 1168 and s["sig"] == 321 and s["sk_compact"] == 24
+    s2 = mayo.sizes(mayo.MAYO2)
+    assert s2["pk_compact"] == 5488 and s2["sig"] == 180
+
+
+def test_sign_verify_mayo2():
+    p = mayo.MAYO2
+    O, pk = mayo.keygen(p, rng)
+    sig = mayo.sign(b"MAYO2", O, pk, p, rng)
+    assert mayo.verify(b"MAYO2", sig, pk, p)
 
 
 def test_sign_verify_mayo1():
